@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-obsidian dark:text-slate-100 transition-colors duration-300;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+  }
+}
+
+/* Futuristic glass surfaces */
+.glass-panel {
+  @apply bg-white/80 dark:bg-charcoal/70 backdrop-blur-xl border border-slate-200/80 dark:border-white/10;
+}
+
+.glass-card {
+  @apply bg-white/90 dark:bg-charcoal/65 backdrop-blur-lg border border-slate-200/90 dark:border-white/10 shadow-sm dark:shadow-none transition-all duration-300;
+}
+
+.glass-card:hover {
+  @apply border-electric-blue/40 dark:border-electric-cyan/40 shadow-glow;
+}
+
+.gradient-text {
+  @apply bg-gradient-to-r from-electric-blue via-electric-cyan to-electric-violet bg-clip-text text-transparent;
+}
+
+.bg-grid-pattern {
+  background-image: linear-gradient(to right, rgba(59, 130, 246, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.55);
+}

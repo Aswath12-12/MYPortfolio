@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
-import helmetModule from 'helmet';
+import helmetPkg from 'helmet';
 import session from 'express-session';
 import { env } from './config/env.js';
 import { db } from './db/connection.js';
@@ -12,14 +12,16 @@ import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import seoRoutes from './routes/seoRoutes.js';
 import { AppError, errorHandler } from './middleware/errorHandler.js';
-const helmet = helmetModule as unknown as (
-  options?: {
-    crossOriginResourcePolicy?: {
-      policy?: string;
-    };
-    contentSecurityPolicy?: boolean;
-  }
-) => express.RequestHandler;
+
+type HelmetFn = (options?: {
+  crossOriginResourcePolicy?: { policy?: 'same-origin' | 'same-site' | 'cross-origin' };
+  contentSecurityPolicy?: boolean;
+}) => express.RequestHandler;
+
+const helmet: HelmetFn =
+  typeof helmetPkg === 'function'
+    ? (helmetPkg as unknown as HelmetFn)
+    : (helmetPkg as unknown as { default: HelmetFn }).default;
 
 function getAllowedOrigins(): string[] {
   return env.frontendUrl

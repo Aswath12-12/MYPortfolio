@@ -29,6 +29,12 @@ class DatabaseClient {
 
   private async performInit(): Promise<void> {
     if (env.databaseUrl) {
+      if (/:\[[^\]]+\]@/.test(env.databaseUrl)) {
+        throw new Error(
+          'DATABASE_URL password appears to be wrapped in square brackets [ ]. Remove the [ and ] brackets around your password.'
+        );
+      }
+
       const useSsl =
         env.databaseSsl ||
         env.databaseUrl.includes('supabase.co') ||

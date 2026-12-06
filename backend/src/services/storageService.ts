@@ -36,16 +36,79 @@ const MIME_TO_EXTENSIONS: Record<string, string[]> = {
 };
 
 let supabaseClient: SupabaseClient | null = null;
+let verifiedBucketName: string | null = null;
+
+function isPublishableOrAnonKey(key: string): boolean {
+  if (key.startsWith('sb_publishable_')) return true;
+  const parts = key.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(parts[1], 'base64url').toString('utf8')
+      ) as { role?: string };
+      return payload.role === 'anon';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
 
 function getSupabase(): SupabaseClient | null {
   if (supabaseClient) return supabaseClient;
   if (env.supabaseUrl && env.supabaseServiceRoleKey) {
+    if (isPublishableOrAnonKey(env.supabaseServiceRoleKey)) {
+      throw new AppError(
+        'Invalid SUPABASE_SERVICE_ROLE_KEY: you pasted the public/anon key (sb_publishable_...). Use the private Secret / service_role key from Supabase Dashboard -> Project Settings -> API Keys.',
+        500
+      );
+    }
     supabaseClient = createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     return supabaseClient;
   }
   return null;
+}
+
+async function ensureSupabaseBucket(
+  supabase: SupabaseClient,
+  forceCheck = false
+): Promise<void> {
+  const bucket = env.supabaseStorageBucket;
+  if (!forceCheck && verifiedBucketName === bucket) return;
+
+  const { data: existingBucket, error: getErr } =
+    await supabase.storage.getBucket(bucket);
+
+  if (!getErr && existingBucket) {
+    if (!existingBucket.public) {
+      const { error: updateErr } = await supabase.storage.updateBucket(bucket, {
+        public: true,
+      });
+      if (updateErr) {
+        throw new AppError(
+          `Supabase bucket "${bucket}" is private and could not be made public (${updateErr.message}). Turn ON "Public bucket" in Supabase Dashboard -> Storage.`,
+          502
+        );
+      }
+    }
+    verifiedBucketName = bucket;
+    return;
+  }
+
+  const { error: createErr } = await supabase.storage.createBucket(bucket, {
+    public: true,
+  });
+
+  if (createErr && !/already exists/i.test(createErr.message)) {
+    throw new AppError(
+      `Supabase storage bucket "${bucket}" does not exist and could not be auto-created (${createErr.message}). Create a public bucket named "${bucket}" in Supabase Dashboard -> Storage.`,
+      502
+    );
+  }
+
+  verifiedBucketName = bucket;
 }
 
 export const uploadMiddleware = multer({
@@ -118,14 +181,29 @@ export async function saveUploadedFile(params: {
   let publicUrl = '';
 
   if (supabase) {
-    const { error } = await supabase.storage
+    await ensureSupabaseBucket(supabase);
+    let uploadResult = await supabase.storage
       .from(env.supabaseStorageBucket)
       .upload(relativeStoragePath, file.buffer, {
         contentType: file.mimetype,
         upsert: false,
       });
-    if (error) {
-      throw new AppError(`Supabase storage upload failed: ${error.message}`, 502);
+
+    if (uploadResult.error && /bucket not found/i.test(uploadResult.error.message)) {
+      await ensureSupabaseBucket(supabase, true);
+      uploadResult = await supabase.storage
+        .from(env.supabaseStorageBucket)
+        .upload(relativeStoragePath, file.buffer, {
+          contentType: file.mimetype,
+          upsert: false,
+        });
+    }
+
+    if (uploadResult.error) {
+      throw new AppError(
+        `Supabase storage upload failed: ${uploadResult.error.message}`,
+        502
+      );
     }
     const { data } = supabase.storage
       .from(env.supabaseStorageBucket)

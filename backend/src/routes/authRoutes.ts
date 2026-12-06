@@ -119,7 +119,11 @@ router.post(
 
     await new Promise<void>((resolve) => {
       req.session.destroy(() => {
-        res.clearCookie(env.sessionCookieName);
+        res.clearCookie(env.sessionCookieName, {
+          httpOnly: true,
+          sameSite: env.isCrossSiteHttps ? 'none' : 'lax',
+          secure: env.isCrossSiteHttps,
+        });
         resolve();
       });
     });

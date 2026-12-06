@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 
-// Use isolated in-memory PGlite for deterministic testing
+// Use isolated in-memory PGlite and local test storage for deterministic testing
 process.env.PGLITE_MEMORY = 'true';
 process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = '';
+process.env.SUPABASE_URL = '';
+process.env.SUPABASE_SERVICE_ROLE_KEY = '';
+process.env.FRONTEND_URL = 'https://aswath-dev-portfolio.vercel.app';
 process.env.ADMIN_USERNAME = 'aswath';
 process.env.ADMIN_EMAIL = 'admin@aswath.dev.local';
 process.env.ADMIN_PASSWORD = 'TestAdminPassword#2026';
@@ -13,6 +17,7 @@ process.env.ADMIN_PASSWORD = 'TestAdminPassword#2026';
 const { seedDatabase } = await import('../src/db/seed.js');
 const { createApp } = await import('../src/app.js');
 const { db } = await import('../src/db/connection.js');
+const { default: vercelApp } = await import('../api/index.js');
 
 let server: http.Server;
 let baseUrl = '';
@@ -280,4 +285,41 @@ test('Media upload validates file types and supports PNG upload + deletion', asy
     cookie: sessionCookie,
   });
   assert.equal(del.res.status, 200);
+});
+
+test('GET /health returns expected status and CORS allows configured FRONTEND_URL', async () => {
+  assert.equal(typeof vercelApp, 'function');
+
+  const { res, json } = await apiFetch('/health', {
+    headers: { Origin: 'https://aswath-dev-portfolio.vercel.app' },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(json, {
+    success: true,
+    message: 'ASWATH.DEV API is running',
+  });
+  assert.equal(
+    res.headers.get('access-control-allow-origin'),
+    'https://aswath-dev-portfolio.vercel.app'
+  );
+  assert.equal(res.headers.get('access-control-allow-credentials'), 'true');
+
+  const denied = await apiFetch('/health', {
+    headers: { Origin: 'https://malicious-site.example' },
+  });
+  assert.equal(denied.res.status, 403);
+});
+
+test('Admin logout destroys session and revokes protected access', async () => {
+  const meBefore = await apiFetch('/api/admin/me', { cookie: sessionCookie });
+  assert.equal(meBefore.res.status, 200);
+
+  const logoutRes = await apiFetch('/api/admin/logout', {
+    method: 'POST',
+    cookie: sessionCookie,
+  });
+  assert.equal(logoutRes.res.status, 200);
+
+  const meAfter = await apiFetch('/api/admin/me', { cookie: sessionCookie });
+  assert.equal(meAfter.res.status, 401);
 });

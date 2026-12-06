@@ -12,28 +12,51 @@ class DatabaseClient {
   private pool: Pool | null = null;
   private pglite: PGlite | null = null;
   private initialized = false;
+  private initPromise: Promise<void> | null = null;
   public mode: 'postgres' | 'pglite' = 'pglite';
 
   async init(): Promise<void> {
     if (this.initialized) return;
+    if (this.initPromise) return this.initPromise;
 
+    this.initPromise = this.performInit().catch((err) => {
+      this.initPromise = null;
+      throw err;
+    });
+
+    return this.initPromise;
+  }
+
+  private async performInit(): Promise<void> {
     if (env.databaseUrl) {
       const useSsl =
         env.databaseSsl ||
         env.databaseUrl.includes('supabase.co') ||
-        env.databaseUrl.includes('sslmode=require');
+        env.databaseUrl.includes('sslmode=require') ||
+        env.isProd;
 
       this.pool = new Pool({
         connectionString: env.databaseUrl,
         ssl: useSsl ? { rejectUnauthorized: false } : undefined,
-        max: 15,
+        max: env.isVercel ? 5 : 15,
+        idleTimeoutMillis: env.isVercel ? 10000 : 30000,
+        connectionTimeoutMillis: 10000,
       });
 
-      // Verify connectivity
+      this.pool.on('error', (err) => {
+        console.error('[DB] Unexpected idle PostgreSQL client error:', err.message);
+      });
+
       await this.pool.query('SELECT 1');
       this.mode = 'postgres';
       this.initialized = true;
       return;
+    }
+
+    if (env.isVercel || (env.isProd && !env.pgliteMemory)) {
+      throw new Error(
+        'DATABASE_URL is required in production/serverless deployments. Local PGlite storage is only supported in local development.'
+      );
     }
 
     if (!env.pgliteMemory) {
@@ -98,6 +121,7 @@ class DatabaseClient {
       this.pglite = null;
     }
     this.initialized = false;
+    this.initPromise = null;
   }
 }
 

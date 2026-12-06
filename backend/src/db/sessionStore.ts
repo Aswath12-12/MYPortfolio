@@ -1,16 +1,19 @@
 import session from 'express-session';
 import { db } from './connection.js';
+import { env } from '../config/env.js';
 
 export class PostgresSessionStore extends session.Store {
   private pruneTimer: NodeJS.Timeout | null = null;
 
   constructor() {
     super();
-    // Periodically clean expired sessions every 15 minutes
-    this.pruneTimer = setInterval(() => {
-      void this.pruneExpired();
-    }, 15 * 60 * 1000);
-    this.pruneTimer.unref();
+    // Only run periodic pruning timer in long-lived Node servers, not serverless functions
+    if (!env.isVercel) {
+      this.pruneTimer = setInterval(() => {
+        void this.pruneExpired();
+      }, 15 * 60 * 1000);
+      this.pruneTimer.unref();
+    }
   }
 
   async pruneExpired(): Promise<void> {

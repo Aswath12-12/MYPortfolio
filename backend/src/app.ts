@@ -2,15 +2,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
+import helmetModule from 'helmet';
 import session from 'express-session';
 import { env } from './config/env.js';
+import { db } from './db/connection.js';
 import { PostgresSessionStore } from './db/sessionStore.js';
 import publicRoutes from './routes/publicRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import seoRoutes from './routes/seoRoutes.js';
-import { errorHandler } from './middleware/errorHandler.js';
+import { AppError, errorHandler } from './middleware/errorHandler.js';
+const helmet = helmetModule as unknown as (
+  options?: {
+    crossOriginResourcePolicy?: {
+      policy?: string;
+    };
+    contentSecurityPolicy?: boolean;
+  }
+) => express.RequestHandler;
+
+function getAllowedOrigins(): string[] {
+  return env.frontendUrl
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
 
 export function createApp() {
   const app = express();
@@ -27,21 +43,29 @@ export function createApp() {
   app.use(
     cors({
       origin: (origin, cb) => {
+        // Allow server-to-server / curl / same-origin requests without Origin header
         if (!origin) return cb(null, true);
-        const allowedOrigins = env.clientUrl
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+        const allowedOrigins = getAllowedOrigins();
+
+        if (allowedOrigins.includes(normalizedOrigin)) {
+          return cb(null, true);
+        }
+
+        // Allow localhost dev origins when not running in strict production
         if (
-          allowedOrigins.includes(origin) ||
-          origin.startsWith('http://localhost:') ||
-          origin.startsWith('http://127.0.0.1:')
+          !env.isProd &&
+          (normalizedOrigin.startsWith('http://localhost:') ||
+            normalizedOrigin.startsWith('http://127.0.0.1:'))
         ) {
           return cb(null, true);
         }
-        return cb(new Error('Not allowed by CORS'));
+
+        return cb(new AppError('Not allowed by CORS', 403));
       },
       credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
     })
   );
 
@@ -55,30 +79,65 @@ export function createApp() {
       store: new PostgresSessionStore(),
       resave: false,
       saveUninitialized: false,
+      proxy: true,
       cookie: {
         httpOnly: true,
-        sameSite: 'lax',
-        secure: env.isProd,
+        sameSite: env.isCrossSiteHttps ? 'none' : 'lax',
+        secure: env.isCrossSiteHttps,
         maxAge: 24 * 60 * 60 * 1000,
       },
     })
   );
 
-  // Ensure uploads folder exists and serve uploaded assets
-  fs.mkdirSync(env.uploadsDir, { recursive: true });
-  app.use(
-    '/uploads',
-    express.static(env.uploadsDir, {
-      maxAge: '7d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-      },
-    })
-  );
+  // Serve local uploads directory ONLY in non-serverless local environments
+  if (!env.isVercel) {
+    try {
+      fs.mkdirSync(env.uploadsDir, { recursive: true });
+      app.use(
+        '/uploads',
+        express.static(env.uploadsDir, {
+          maxAge: '7d',
+          setHeaders: (res) => {
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+          },
+        })
+      );
+    } catch {
+      // Ignore if filesystem is read-only
+    }
+  }
 
-  // Health endpoint
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'ASWATH.DEV API' });
+  // Health check endpoints (no sensitive DB or server details exposed)
+  app.get('/health', async (_req, res) => {
+    try {
+      await db.query('SELECT 1');
+      res.status(200).json({
+        success: true,
+        message: 'ASWATH.DEV API is running',
+      });
+    } catch {
+      res.status(503).json({
+        success: false,
+        message: 'Service temporarily unavailable',
+      });
+    }
+  });
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await db.query('SELECT 1');
+      res.status(200).json({
+        success: true,
+        status: 'ok',
+        message: 'ASWATH.DEV API is running',
+      });
+    } catch {
+      res.status(503).json({
+        success: false,
+        status: 'error',
+        message: 'Service temporarily unavailable',
+      });
+    }
   });
 
   // Routes
@@ -92,12 +151,18 @@ export function createApp() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  // Production frontend static bundle
-  const frontendDist = path.join(env.rootDir, 'frontend', 'dist');
-  if (fs.existsSync(frontendDist)) {
-    app.use(express.static(frontendDist));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(frontendDist, 'index.html'));
+  // Serve frontend bundle only in unified non-serverless deployments
+  if (!env.isVercel) {
+    const frontendDist = path.join(env.rootDir, 'frontend', 'dist');
+    if (fs.existsSync(frontendDist)) {
+      app.use(express.static(frontendDist));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(frontendDist, 'index.html'));
+      });
+    }
+  } else {
+    app.use((_req, res) => {
+      res.status(404).json({ error: 'Route not found.' });
     });
   }
 

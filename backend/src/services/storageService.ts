@@ -133,6 +133,12 @@ export async function saveUploadedFile(params: {
     storageProvider = 'supabase';
     publicUrl = data.publicUrl;
   } else {
+    if (env.isVercel || env.isProd) {
+      throw new AppError(
+        'Persistent object storage is not configured. Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_STORAGE_BUCKET for production uploads.',
+        503
+      );
+    }
     const targetDir = path.join(env.uploadsDir, category);
     fs.mkdirSync(targetDir, { recursive: true });
     const fullDiskPath = path.join(targetDir, uniqueName);

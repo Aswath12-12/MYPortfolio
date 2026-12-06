@@ -15,7 +15,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { publicApi } from '../services/api';
+import { publicApi, resolveAssetUrl } from '../services/api';
 import type { Project, WebsiteSettings } from '../types/portfolio';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
@@ -95,7 +95,9 @@ export function ProjectDetailPage() {
     );
   }
 
-  const videoInfo = project.video_url ? toEmbedVideoUrl(project.video_url) : null;
+  const videoInfo = project.video_url
+    ? toEmbedVideoUrl(resolveAssetUrl(project.video_url))
+    : null;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -185,7 +187,7 @@ export function ProjectDetailPage() {
             <div className="rounded-3xl overflow-hidden border border-slate-200 dark:border-white/10 shadow-xl">
               {project.cover_image_url ? (
                 <img
-                  src={project.cover_image_url}
+                  src={resolveAssetUrl(project.cover_image_url)}
                   alt={project.title}
                   className="w-full max-h-[460px] object-cover"
                 />

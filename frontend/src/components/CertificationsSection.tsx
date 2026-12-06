@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { BadgeCheck, ExternalLink, FileText, ImageIcon, Eye, X } from 'lucide-react';
 import type { Certification } from '../types/portfolio';
+import { resolveAssetUrl } from '../services/api';
 
 interface Props {
   certifications: Certification[];
@@ -78,7 +79,7 @@ export function CertificationsSection({ certifications }: Props) {
                       </div>
                     ) : (
                       <img
-                        src={cert.file_url}
+                        src={resolveAssetUrl(cert.file_url)}
                         alt={cert.title}
                         loading="lazy"
                         className="w-full h-full object-cover"
@@ -180,13 +181,13 @@ export function CertificationsSection({ certifications }: Props) {
               {previewCert.file_type === 'pdf' ||
               previewCert.file_url.toLowerCase().endsWith('.pdf') ? (
                 <iframe
-                  src={previewCert.file_url}
+                  src={resolveAssetUrl(previewCert.file_url)}
                   title={previewCert.title}
                   className="w-full h-[72vh] rounded-lg bg-white"
                 />
               ) : (
                 <img
-                  src={previewCert.file_url}
+                  src={resolveAssetUrl(previewCert.file_url)}
                   alt={previewCert.title}
                   className="max-h-[75vh] w-auto rounded-lg object-contain"
                 />

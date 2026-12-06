@@ -10,6 +10,7 @@ import {
   Star,
 } from 'lucide-react';
 import type { Project } from '../types/portfolio';
+import { resolveAssetUrl } from '../services/api';
 import { ProjectCoverPlaceholder } from './ProjectCoverPlaceholder';
 
 interface Props {
@@ -114,7 +115,7 @@ export function ProjectsSection({ projects }: Props) {
                 >
                   {project.cover_image_url ? (
                     <img
-                      src={project.cover_image_url}
+                      src={resolveAssetUrl(project.cover_image_url)}
                       alt={project.title}
                       loading="lazy"
                       className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"

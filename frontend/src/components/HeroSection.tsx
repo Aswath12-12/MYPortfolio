@@ -12,6 +12,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import type { Achievement, Profile, SocialLink, WebsiteSettings } from '../types/portfolio';
+import { resolveAssetUrl } from '../services/api';
 
 interface Props {
   profile: Profile | null;
@@ -130,7 +131,7 @@ export function HeroSection({
 
               {showResume && profile?.resume_url && (
                 <a
-                  href={profile.resume_url}
+                  href={resolveAssetUrl(profile.resume_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   download
@@ -214,7 +215,7 @@ export function HeroSection({
                 {profile?.profile_image_url ? (
                   <div className="aspect-[4/4.5] w-full rounded-2xl overflow-hidden bg-charcoal">
                     <img
-                      src={profile.profile_image_url}
+                      src={resolveAssetUrl(profile.profile_image_url)}
                       alt={fullName}
                       className="w-full h-full object-cover"
                     />

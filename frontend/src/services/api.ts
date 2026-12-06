@@ -21,8 +21,27 @@ import type {
   WebsiteSettings,
 } from '../types/portfolio';
 
-async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '')
+  .trim()
+  .replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+}
+
+export function resolveAssetUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url;
+  if (url.startsWith('/uploads/') && API_BASE_URL) {
+    return `${API_BASE_URL}${url}`;
+  }
+  return url;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(apiUrl(path), {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -352,7 +371,7 @@ export const adminApi = {
       formData.append('category', category);
       formData.append('alt_text', altText);
 
-      xhr.open('POST', '/api/admin/media/upload', true);
+      xhr.open('POST', apiUrl('/api/admin/media/upload'), true);
       xhr.withCredentials = true;
 
       xhr.upload.onprogress = (evt) => {

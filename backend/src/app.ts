@@ -172,3 +172,8 @@ export function createApp() {
 
   return app;
 }
+
+// Create and export the Express application for Vercel
+const app = createApp();
+
+export default app;

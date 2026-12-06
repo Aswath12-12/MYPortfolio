@@ -1,11 +1,11 @@
+
 import { env } from './config/env.js';
 import { db } from './db/connection.js';
 import { seedDatabase } from './db/seed.js';
-import { createApp } from './app.js';
+import app from './app.js';
 
 async function startServer() {
   await seedDatabase();
-  const app = createApp();
 
   const server = app.listen(env.port, () => {
     console.log(
@@ -15,6 +15,7 @@ async function startServer() {
 
   const shutdown = async () => {
     console.log('[ASWATH.DEV] Shutting down gracefully...');
+
     server.close(async () => {
       await db.close();
       process.exit(0);

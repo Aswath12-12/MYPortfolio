@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { asyncHandler, AppError } from '../middleware/errorHandler.js';
 import { sanitizePlainText } from '../utils/sanitize.js';
+import { createRateLimiter } from '../utils/rateLimit.js';
 
 const router = Router();
 
-const contactLimiter = rateLimit({
+const contactLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
   standardHeaders: true,

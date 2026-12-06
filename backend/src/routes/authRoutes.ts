@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
@@ -7,10 +6,11 @@ import { asyncHandler, AppError } from '../middleware/errorHandler.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { logAdminActivity } from '../utils/audit.js';
 import { env } from '../config/env.js';
+import { createRateLimiter } from '../utils/rateLimit.js';
 
 const router = Router();
 
-const loginLimiter = rateLimit({
+const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,
